@@ -1,0 +1,16 @@
+# Warm workers that session actors get scheduled onto. Skip if the cluster
+# already has a WorkerPool (e.g. `ax local` creates ate-workers/ax-workers).
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: agents
+  namespace: default
+spec:
+  replicas: 2
+  workerImage: ghcr.io/agent-substrate/substrate/ateworker-gvisor:v1.0.0@sha256:f8987236c6256f58c4b2625e543b43f4ae4bdded6ee6821c03d966effb7c0f17
+  sandboxClasses:
+    - name: gvisor
+  template:
+    resources:
+      requests: { cpu: 250m, memory: 1Gi }
+      limits: { cpu: "2", memory: 6Gi }

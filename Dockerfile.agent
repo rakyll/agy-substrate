@@ -1,0 +1,12 @@
+# Agent image: the agy CLI image plus agentd.
+FROM golang:1.27 AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -o /agentd ./cmd/agentd
+
+FROM ghcr.io/agentexecutor/agy-cli@sha256:17abf19c99b012a2e991338b574115f5d7624909117bac6636f72144adfe0928
+USER root
+COPY --from=build /agentd /usr/local/bin/agentd
+ENTRYPOINT ["/usr/local/bin/agentd"]

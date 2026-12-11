@@ -1,0 +1,5 @@
+# Makes agentservice's service account an owner of the agy atespace.
+bindings:
+  - role: owner
+    members:
+      - user:system:serviceaccount:agentservice:agentservice

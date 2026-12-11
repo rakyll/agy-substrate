@@ -1,0 +1,77 @@
+# agentservice in-cluster. Replace both IMAGE placeholders, then:
+#   kubectl -n agentservice create secret generic gemini --from-literal=api-key=...
+#   kubectl ate create atespace agy      # creating atespaces needs global ownership
+#   kubectl ate create access-policy -a agy -f hack/access-policy.yaml
+# and add spiffe://cluster.local/ns/agentservice/sa/agentservice to atenet-router's
+# --ingress-allowed-spiffe-ids. AGENT_IMAGE must be pinned by @sha256 digest.
+# If the cluster has no WorkerPool yet, also apply workerpool.yaml.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agentservice
+  labels:
+    ate.dev/api-access: "true" # lets the pods reach ate-api-server
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agentservice
+  namespace: agentservice
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentservice
+  namespace: agentservice
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: agentservice }
+  template:
+    metadata:
+      labels: { app: agentservice }
+    spec:
+      serviceAccountName: agentservice
+      containers:
+        - name: agentservice
+          image: AGENTSERVICE_IMAGE
+          args:
+            - --image=AGENT_IMAGE
+            - --default-atespace=agy
+          env:
+            # Copied into agent actors (see --pass-env).
+            - name: GEMINI_API_KEY
+              valueFrom: { secretKeyRef: { name: gemini, key: api-key } }
+          ports: [{ containerPort: 8080, name: grpc }]
+          volumeMounts:
+            - { name: ate-token, mountPath: /var/run/secrets/ateapi, readOnly: true }
+            - { name: servicedns-ca, mountPath: /run/servicedns-ca, readOnly: true }
+            - { name: podidentity, mountPath: /run/podidentity.podcert.ate.dev, readOnly: true }
+      volumes:
+        - name: ate-token
+          projected:
+            sources:
+              - serviceAccountToken: { audience: api.ate-system.svc, expirationSeconds: 7200, path: token }
+        - name: servicedns-ca
+          projected:
+            sources:
+              - clusterTrustBundle:
+                  signerName: servicedns.podcert.ate.dev/identity
+                  labelSelector: { matchLabels: { podcert.ate.dev/canarying: live } }
+                  path: trust-bundle.pem
+        - name: podidentity
+          projected:
+            sources:
+              - podCertificate:
+                  signerName: podidentity.podcert.ate.dev/identity
+                  keyType: ECDSAP256
+                  credentialBundlePath: credential-bundle.pem
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentservice
+  namespace: agentservice
+spec:
+  selector: { app: agentservice }
+  ports: [{ port: 80, targetPort: 8080, appProtocol: kubernetes.io/h2c }]
